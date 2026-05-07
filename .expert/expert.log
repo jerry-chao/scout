@@ -1,0 +1,55 @@
+
+10:13:41.861 instance_id=19DEE964BDC [debug] sent notification server -> client window/logMessage
+
+10:13:41.861 instance_id=19DEE964BDC [debug] handled notification client -> server workspace/didChangeWatchedFiles in 8ms
+
+10:14:05.021 instance_id=19DEE964BDC [debug] sent notification server -> client window/logMessage
+
+10:14:05.021 instance_id=19DEE964BDC [error] ** (FunctionClauseError) no function clause matching in XPExpert.Protocol.Conversions.to_elixir/2
+    (xp_expert 0.1.0-rc.5-44a43e2) lib/expert/protocol/conversions.ex:22: XPExpert.Protocol.Conversions.to_elixir(%XPGenLSP.Structures.Position{character: 26, line: 57}, nil)
+    (xp_forge 0.1.0-rc.5-44a43e2) lib/forge/protocol/convertible.ex:52: anonymous fn/4 in XPForge.Protocol.Convertible.Helpers.apply/3
+    (elixir 1.17.3) lib/enum.ex:4858: Enumerable.List.reduce/3
+    (elixir 1.17.3) lib/enum.ex:2585: Enum.reduce_while/3
+    (xp_forge 0.1.0-rc.5-44a43e2) lib/forge/protocol/convertible.ex:182: XPForge.Protocol.Convertible.Any.to_native/2
+    (xp_expert 0.1.0-rc.5-44a43e2) lib/expert/protocol/convert.ex:26: XPExpert.Protocol.Convert.to_native/1
+    (xp_expert 0.1.0-rc.5-44a43e2) lib/expert.ex:117: XPExpert.handle_request/2
+    (xp_gen_lsp 0.11.3) lib/gen_lsp.ex:390: anonymous fn/2 in XPGenLSP.loop/3
+
+
+10:14:05.021 instance_id=19DEE964BDC [debug] sent notification server -> client window/logMessage
+
+10:14:05.021 instance_id=19DEE964BDC [debug] sent notification server -> client window/logMessage
+
+10:14:05.378 instance_id=19DEE964BDC [debug] sent notification server -> client window/logMessage
+
+10:14:05.378 instance_id=19DEE964BDC [error] ** (FunctionClauseError) no function clause matching in XPExpert.Protocol.Conversions.to_elixir/2
+    (xp_expert 0.1.0-rc.5-44a43e2) lib/expert/protocol/conversions.ex:22: XPExpert.Protocol.Conversions.to_elixir(%XPGenLSP.Structures.Position{character: 15, line: 59}, nil)
+    (xp_forge 0.1.0-rc.5-44a43e2) lib/forge/protocol/convertible.ex:52: anonymous fn/4 in XPForge.Protocol.Convertible.Helpers.apply/3
+    (elixir 1.17.3) lib/enum.ex:4858: Enumerable.List.reduce/3
+    (elixir 1.17.3) lib/enum.ex:2585: Enum.reduce_while/3
+    (xp_forge 0.1.0-rc.5-44a43e2) lib/forge/protocol/convertible.ex:182: XPForge.Protocol.Convertible.Any.to_native/2
+    (xp_expert 0.1.0-rc.5-44a43e2) lib/expert/protocol/convert.ex:26: XPExpert.Protocol.Convert.to_native/1
+    (xp_expert 0.1.0-rc.5-44a43e2) lib/expert.ex:117: XPExpert.handle_request/2
+    (xp_gen_lsp 0.11.3) lib/gen_lsp.ex:390: anonymous fn/2 in XPGenLSP.loop/3
+
+
+10:14:05.378 instance_id=19DEE964BDC [debug] sent notification server -> client window/logMessage
+
+10:14:05.378 instance_id=19DEE964BDC [debug] sent notification server -> client window/logMessage
+
+10:14:06.769 instance_id=19DEE964BDC [debug] sent notification server -> client window/logMessage
+
+10:14:06.769 instance_id=19DEE964BDC [error] ** (FunctionClauseError) no function clause matching in XPExpert.Protocol.Conversions.to_elixir/2
+    (xp_expert 0.1.0-rc.5-44a43e2) lib/expert/protocol/conversions.ex:22: XPExpert.Protocol.Conversions.to_elixir(%XPGenLSP.Structures.Position{character: 15, line: 59}, nil)
+    (xp_forge 0.1.0-rc.5-44a43e2) lib/forge/protocol/convertible.ex:52: anonymous fn/4 in XPForge.Protocol.Convertible.Helpers.apply/3
+    (elixir 1.17.3) lib/enum.ex:4858: Enumerable.List.reduce/3
+    (elixir 1.17.3) lib/enum.ex:2585: Enum.reduce_while/3
+    (xp_forge 0.1.0-rc.5-44a43e2) lib/forge/protocol/convertible.ex:182: XPForge.Protocol.Convertible.Any.to_native/2
+    (xp_expert 0.1.0-rc.5-44a43e2) lib/expert/protocol/convert.ex:26: XPExpert.Protocol.Convert.to_native/1
+    (xp_expert 0.1.0-rc.5-44a43e2) lib/expert.ex:117: XPExpert.handle_request/2
+    (xp_gen_lsp 0.11.3) lib/gen_lsp.ex:390: anonymous fn/2 in XPGenLSP.loop/3
+
+
+10:14:06.769 instance_id=19DEE964BDC [debug] sent notification server -> client window/logMessage
+
+10:14:06.769 instance_id=19DEE964BDC [debug] sent notification server -> client window/logMessage
