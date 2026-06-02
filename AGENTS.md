@@ -1,211 +1,393 @@
-This is a web application written using the Phoenix web framework.
+# Scout — Elixir/Phoenix Web Application
 
-## Project guidelines
+Scout is a real-time job monitoring platform. It crawls company career pages every 5 minutes, stores discovered jobs in PostgreSQL, and surfaces them through a Scoutify-inspired LiveView feed at `/jobs`.
 
-- Use `mix precommit` alias when you are done with all changes and fix any pending issues
-- Use the already included and available `:req` (`Req`) library for HTTP requests, **avoid** `:httpoison`, `:tesla`, and `:httpc`. Req is included by default and is the preferred HTTP client for Phoenix apps
+- **OTP app**: `:scout`
+- **Modules**: `Scout.*` (business logic), `ScoutWeb.*` (web layer), `Scout.Application`
+- **Stack**: Phoenix 1.8, LiveView 1.1, Ecto + PostgreSQL, Tailwind CSS v4, Req (HTTP), LazyHTML (HTML parsing)
 
-### Phoenix v1.8 guidelines
+## Domain Model
 
-- **Always** begin your LiveView templates with `<Layouts.app flash={@flash} ...>` which wraps all inner content
-- The `MyAppWeb.Layouts` module is aliased in the `my_app_web.ex` file, so you can use it without needing to alias it again
-- Anytime you run into errors with no `current_scope` assign:
-  - You failed to follow the Authenticated Routes guidelines, or you failed to pass `current_scope` to `<Layouts.app>`
-  - **Always** fix the `current_scope` error by moving your routes to the proper `live_session` and ensure you pass `current_scope` as needed
-- Phoenix v1.8 moved the `<.flash_group>` component to the `Layouts` module. You are **forbidden** from calling `<.flash_group>` outside of the `layouts.ex` module
-- Out of the box, `core_components.ex` imports an `<.icon name="hero-x-mark" class="w-5 h-5"/>` component for hero icons. **Always** use the `<.icon>` component for icons, **never** use `Heroicons` modules or similar
-- **Always** use the imported `<.input>` component for form inputs from `core_components.ex` when available. `<.input>` is imported and using it will save steps and prevent errors
-- If you override the default input classes (`<.input class="myclass px-2 py-1 rounded-lg">)`) class with your own values, no default classes are inherited, so your
-custom classes must fully style the input
+### Contexts
 
-### JS and CSS guidelines
+| Context | Purpose |
+| --- | --- |
+| `Scout.Jobs` | Jobs and companies — the core data layer |
+| `Scout.Accounts` | Session-based users and saved alert filters |
+| `Scout.Crawler` | OTP supervision tree for automated scraping |
+| `Scout.Matcher` | Pure logic for matching jobs against user filters |
 
-- **Use Tailwind CSS classes and custom CSS rules** to create polished, responsive, and visually stunning interfaces.
-- Tailwindcss v4 **no longer needs a tailwind.config.js** and uses a new import syntax in `app.css`:
+### Schemas
+
+**`Scout.Jobs.Job`** — a single job posting scraped from a company career page
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `title` | string | required |
+| `url` | string | direct link to the job posting |
+| `company_id` | FK → Company | required |
+| `location` | string | free-text from career page |
+| `job_type` | string | `"full_time"` \| `"contract"` \| `"internship"` |
+| `experience_level` | string | `"entry"` \| `"mid"` \| `"senior"` |
+| `remote` | boolean | |
+| `visa_sponsorship` | boolean | |
+| `description` | text | may be nil if parser does not extract it |
+| `external_id` | string | ATS job ID; unique per company |
+| `discovered_at` | utc_datetime | when the crawler first found this job |
+
+Unique constraint: `(company_id, external_id)` — used for upserts.
+
+**`Scout.Jobs.Company`** — a monitored employer
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `name` | string | unique |
+| `careers_url` | string | the URL the crawler fetches |
+| `ats_type` | string | `"greenhouse"` or `nil` (generic fallback) |
+| `logo_url` | string | used in the jobs feed UI |
+
+**`Scout.Accounts.User`** — identified by CSRF session token, no password
+
+| Field | Type |
+| --- | --- |
+| `email` | string (unique) — derived from `"#{csrf_token}@scout.local"` |
+| `name` | string |
+
+**`Scout.Accounts.UserFilter`** — a saved job alert preset
+
+| Field | Type |
+| --- | --- |
+| `name` | string |
+| `roles` | `{:array, :string}` — matched via ilike against job title |
+| `locations` | `{:array, :string}` — matched via ilike against job location |
+| `job_types` | `{:array, :string}` |
+| `experience_levels` | `{:array, :string}` |
+| `remote_only` | boolean |
+| `visa_sponsorship` | boolean |
+| `active` | boolean |
+
+### Context API
+
+```elixir
+# Scout.Jobs
+Scout.Jobs.list_jobs(params)          # filterable, paginated, preloads :company
+Scout.Jobs.count_jobs(params)         # count matching jobs for the filter state
+Scout.Jobs.last_discovered_at()       # most recent discovered_at across all jobs
+Scout.Jobs.upsert_job(attrs)          # insert-or-update by (company_id, external_id)
+Scout.Jobs.list_companies()           # all companies
+
+# Scout.Accounts
+Scout.Accounts.get_or_create_user(attrs)         # session-based identity
+Scout.Accounts.list_user_filters(user_id)
+Scout.Accounts.create_user_filter(attrs)
+Scout.Accounts.update_user_filter(filter, attrs)
+Scout.Accounts.delete_user_filter(filter)
+```
+
+`list_jobs/1` filter keys: `:title` (ilike), `:location` (ilike), `:job_type`, `:experience_level`, `:remote` (bool), `:visa_sponsorship` (bool), `:per_page` (default 50), `:page` (default 1).
+
+## Routes
+
+All routes are **public** (no authentication required). Users are identified by their CSRF session token.
+
+| Path | LiveView | Purpose |
+| --- | --- | --- |
+| `/` | `LandingLive` | Marketing hero, links to `/jobs` and `/filters` |
+| `/jobs` | `JobsLive` | Real-time job feed, Scoutify-style UI |
+| `/filters` | `FilterLive` | Create and list saved alert filters |
+| `/dashboard` | `DashboardLive` | Stats overview and filter management |
+
+## Data Flow
+
+```
+Company career pages (Greenhouse, generic)
+  → Scout.Crawler.Scheduler  (GenServer, every 5 min)
+  → Scout.CrawlTaskSupervisor (Task.Supervisor, one task per company)
+  → Scout.Crawler.Scraper.scrape_company/1
+      Req.get(company.careers_url)
+      → LazyHTML.from_document/1
+      → Scout.Crawler.Parsers.Greenhouse  (if ats_type == "greenhouse")
+      → Scout.Crawler.Parsers.Generic     (fallback)
+  → Phoenix.PubSub.broadcast(Scout.PubSub, "jobs", {:new_jobs, raw_job_maps})
+
+PostgreSQL (seeded via priv/repo/seeds.exs)
+  → Scout.Jobs.list_jobs/1
+  → ScoutWeb.JobsLive  (stream(:jobs, ...))
+```
+
+> **Known gap**: The crawler currently broadcasts raw job maps via PubSub but does **not** persist them to the database via `upsert_job/1`. The database is populated via `seeds.exs`. To make the crawler persist jobs, call `Scout.Jobs.upsert_job/1` in `Scout.Crawler.Scheduler.crawl_all/0` before broadcasting.
+
+## PubSub Conventions
+
+| Topic | Message | Producer | Consumers |
+| --- | --- | --- | --- |
+| `"jobs"` | `{:new_jobs, [raw_job_map]}` | `Scout.Crawler.Scheduler` | `JobsLive`, `DashboardLive` |
+
+Raw job maps from the crawler have string keys: `%{"title" => ..., "url" => ..., "company_id" => ...}`. They are **not** `%Job{}` structs — do not pass them directly to LiveView templates that expect structs.
+
+## Session / User Identity
+
+Scout does not have login. Users are identified by their CSRF session token:
+
+```elixir
+session_id = session["_csrf_token"] || "anonymous"
+{:ok, user} = Scout.Accounts.get_or_create_user(%{email: "#{session_id}@scout.local"})
+```
+
+This pattern is used in `FilterLive` and `DashboardLive`. **Never** add `require_authenticated_user` to any route — there is no authentication system.
+
+## UI Conventions
+
+Scout uses **two co-existing UI layers**:
+
+| Layer | Where used | Style |
+| --- | --- | --- |
+| **daisyUI** | `Layouts.app`, `LandingLive`, `FilterLive`, `DashboardLive` | `card`, `btn`, `stats`, `badge`, `navbar` |
+| **Raw Tailwind** | `JobsLive` job cards | Scoutify-inspired: white cards, emerald accents, fine borders |
+
+Do **not** mix daisyUI component classes (e.g. `btn`, `card`) into the `JobsLive` card design — it breaks the Scoutify aesthetic.
+
+### Scoutify-Style Job Cards
+
+The `/jobs` feed mimics Scoutify's design:
+- White card, `border border-gray-200 rounded-lg`, hover `border-gray-300`
+- Company logo: 48×48 with `border border-gray-100`, letter fallback if no `logo_url`
+- Emerald accent: `text-emerald-600` for salary/time-ago, `bg-emerald-500 animate-pulse` for LIVE dot
+- Attribute badges: colored borders by type (teal = on-site, sky = hybrid, emerald = remote, indigo = visa)
+- Details expand: **client-side only** via `JS.toggle` — no server round-trip (description is preloaded from DB)
+- `phx-update="ignore"` wraps the description `<div>` to prevent LiveView from overwriting expanded state
+
+### Badge Color Reference
+
+| Attribute | Tailwind classes |
+| --- | --- |
+| Remote | `border-emerald-500 text-emerald-700 bg-emerald-50` |
+| On-site | `border-teal-500 text-teal-700 bg-teal-50` |
+| Visa Sponsorship | `border-indigo-400 text-indigo-700 bg-indigo-50` |
+| Full-time / Contract / Internship | `border-gray-200 text-gray-500 bg-white` |
+| Entry / Mid / Senior | `border-gray-200 text-gray-500 bg-white` |
+
+## Crawler Conventions
+
+### Adding a New ATS Parser
+
+1. Create `lib/scout/crawler/parsers/<ats_name>.ex` implementing `parse(doc, company) :: [job_attrs]`
+2. Add a clause to `Scout.Crawler.Scraper.parse/3`:
+   ```elixir
+   defp parse("my_ats", doc, company), do: MyAts.parse(doc, company)
+   ```
+3. Set `ats_type: "my_ats"` on the company record.
+
+### Parser Contract
+
+Each parser receives a `LazyHTML` document and a `%Company{}` struct. It must return a list of maps with at minimum:
+
+```elixir
+%{
+  title: string,
+  url: string,
+  company_id: integer,
+  external_id: string   # recommended, enables upsert deduplication
+}
+```
+
+Optional fields: `location`, `job_type`, `experience_level`, `remote`, `visa_sponsorship`, `description`, `discovered_at`.
+
+## Skills — Load for Specialized Work
+
+Use the `skill` tool to load the appropriate skill before starting specialized work:
+
+| When you need to… | Load skill |
+| --- | --- |
+| Build or substantially change a feature (end-to-end) | `new-feature-workflow` |
+| Create a detailed implementation plan | `planner` |
+| Enforce naming and code quality conventions | `coding-standards` |
+| Design context boundaries, OTP processes, or backend APIs | `backend-patterns` |
+| Write tests first (TDD) | `tdd-workflow` |
+| Design schemas, migrations, or optimize queries | `database-optimizer` |
+| Build LiveView UI, Tailwind components, or JS interactions | `frontend-developer` |
+| Design UX flows and information architecture | `ux-architect` |
+| Review code for correctness and maintainability | `code-review` |
+| Check for security vulnerabilities | `security-review` |
+| Design system architecture or write ADRs | `software-architect` |
+| Set up CI/CD, Docker, or deployments | `devops-automator` |
+| Define pass/fail criteria before implementation | `eval-harness` |
+| Write product briefs, user stories, or PRDs | `product-manager` |
+| Run full quality verification before a PR | `verification-loop` |
+
+## Project Guidelines
+
+- Run `mix precommit` when all changes are complete and fix any pending issues. This runs: compile (warnings-as-errors), deps check, format, and full test suite.
+- Use the included `:req` (`Req`) library for all HTTP requests. **Never** use `:httpoison`, `:tesla`, or `:httpc`.
+- **Never** start the Phoenix dev server automatically.
+- **Never** commit changes unless the user explicitly asks.
+
+### Authentication & Scoping
+
+Scout has **no login system**. All routes are public and use `pipe_through :browser` only. Users are identified by CSRF session token:
+
+```elixir
+session_id = session["_csrf_token"] || "anonymous"
+{:ok, user} = Scout.Accounts.get_or_create_user(%{email: "#{session_id}@scout.local"})
+```
+
+- **Never** add `require_authenticated_user` or `UserAuth` on_mount hooks to any route.
+- **Never** use `current_scope` — Scout has no `Scope` concept. Use `user_id` directly when scoping queries.
+- For user-scoped context functions (filters, etc.), pass `user_id` as an argument, not a scope struct.
+
+### Phoenix v1.8 Guidelines
+
+- **Always** begin LiveView templates with `<Layouts.app flash={@flash}>` wrapping all inner content (no `current_scope` — Scout has no auth).
+- `ScoutWeb.Layouts` is already aliased in `scout_web.ex` — no need to re-alias it.
+- Phoenix v1.8 moved `<.flash_group>` into the `Layouts` module. **Forbidden** to call `<.flash_group>` outside `layouts.ex`.
+- **Always** use the `<.icon name="hero-x-mark" class="w-5 h-5"/>` component for icons. **Never** use `Heroicons` modules directly.
+- **Always** use the imported `<.input>` component from `core_components.ex` for form inputs. Overriding `class` removes all defaults — fully restyle when overriding.
+
+### JS and CSS Guidelines
+
+- Tailwind CSS v4 — **no** `tailwind.config.js`. The `app.css` import **must** be:
 
       @import "tailwindcss" source(none);
       @source "../css";
       @source "../js";
-      @source "../../lib/my_app_web";
+      @source "../../lib/scout_web";
 
-- **Always use and maintain this import syntax** in the app.css file for projects generated with `phx.new`
-- **Never** use `@apply` when writing raw css
-- **Always** manually write your own tailwind-based components instead of using daisyUI for a unique, world-class design
-- Out of the box **only the app.js and app.css bundles are supported**
-  - You cannot reference an external vendor'd script `src` or link `href` in the layouts
-  - You must import the vendor deps into app.js and app.css to use them
-  - **Never write inline <script>custom js</script> tags within templates**
+- **Always** maintain this import syntax in `app.css`.
+- **Never** use `@apply` in raw CSS.
+- Only `app.js` and `app.css` bundles are supported. Import vendor deps into these files; never reference external `<script src>` or `<link href>` in layouts.
+- **Never** write inline `<script>custom js</script>` tags in templates — use LiveView hooks instead.
 
-### UI/UX & design guidelines
+### UI/UX & Design Guidelines
 
-- **Produce world-class UI designs** with a focus on usability, aesthetics, and modern design principles
-- Implement **subtle micro-interactions** (e.g., button hover effects, and smooth transitions)
-- Ensure **clean typography, spacing, and layout balance** for a refined, premium look
-- Focus on **delightful details** like hover effects, loading states, and smooth page transitions
+- Produce world-class UI focused on usability, aesthetics, and modern design principles.
+- Implement subtle micro-interactions (hover effects, smooth transitions).
+- Ensure clean typography, spacing, and layout balance.
+- Focus on delightful details: hover states, loading indicators, and smooth page transitions.
+- For **app layout, landing, filters, dashboard**: use daisyUI components (`card`, `btn`, `stats`, `badge`, `navbar`).
+- For **`JobsLive` job cards**: use raw Tailwind utilities only — the Scoutify aesthetic must not be broken by daisyUI class names.
 
 
 <!-- usage-rules-start -->
 
 <!-- phoenix:elixir-start -->
-## Elixir guidelines
+## Elixir Guidelines
 
-- Elixir lists **do not support index based access via the access syntax**
+- Elixir lists **do not support index-based access via `[]`**. Use `Enum.at/2`, pattern matching, or `List`:
 
-  **Never do this (invalid)**:
+      # NEVER (invalid): mylist[i]
+      # ALWAYS: Enum.at(mylist, i)
 
-      i = 0
-      mylist = ["blue", "green"]
-      mylist[i]
+- Block expressions (`if`, `case`, `cond`) do not rebind outer variables — **always capture the result**:
 
-  Instead, **always** use `Enum.at`, pattern matching, or `List` for index based list access, ie:
-
-      i = 0
-      mylist = ["blue", "green"]
-      Enum.at(mylist, i)
-
-- Elixir variables are immutable, but can be rebound, so for block expressions like `if`, `case`, `cond`, etc
-  you *must* bind the result of the expression to a variable if you want to use it and you CANNOT rebind the result inside the expression, ie:
-
-      # INVALID: we are rebinding inside the `if` and the result never gets assigned
+      # INVALID — result is discarded inside the block
       if connected?(socket) do
         socket = assign(socket, :val, val)
       end
 
-      # VALID: we rebind the result of the `if` to a new variable
+      # VALID — rebind from the expression
       socket =
         if connected?(socket) do
           assign(socket, :val, val)
+        else
+          socket
         end
 
-- **Never** nest multiple modules in the same file as it can cause cyclic dependencies and compilation errors
-- **Never** use map access syntax (`changeset[:field]`) on structs as they do not implement the Access behaviour by default. For regular structs, you **must** access the fields directly, such as `my_struct.field` or use higher level APIs that are available on the struct if they exist, `Ecto.Changeset.get_field/2` for changesets
-- Elixir's standard library has everything necessary for date and time manipulation. Familiarize yourself with the common `Time`, `Date`, `DateTime`, and `Calendar` interfaces by accessing their documentation as necessary. **Never** install additional dependencies unless asked or for date/time parsing (which you can use the `date_time_parser` package)
-- Don't use `String.to_atom/1` on user input (memory leak risk)
-- Predicate function names should not start with `is_` and should end in a question mark. Names like `is_thing` should be reserved for guards
-- Elixir's builtin OTP primitives like `DynamicSupervisor` and `Registry`, require names in the child spec, such as `{DynamicSupervisor, name: MyApp.MyDynamicSup}`, then you can use `DynamicSupervisor.start_child(MyApp.MyDynamicSup, child_spec)`
-- Use `Task.async_stream(collection, callback, options)` for concurrent enumeration with back-pressure. The majority of times you will want to pass `timeout: :infinity` as option
+- **Never** nest multiple modules in the same file — causes cyclic dependencies and compilation errors.
+- **Never** use map access syntax (`changeset[:field]`) on structs. Use `my_struct.field` directly, or `Ecto.Changeset.get_field/2` for changesets.
+- Use Elixir's stdlib for date/time (`Date`, `Time`, `DateTime`, `Calendar`). Don't add date libraries unless parsing is needed (use `date_time_parser` for that).
+- **Never** use `String.to_atom/1` on user input — memory leak risk.
+- Predicate function names must end in `?` and must **not** start with `is_` (e.g. `active?/1`, not `is_active/1`). Reserve `is_` names for guards.
+- OTP primitives (`DynamicSupervisor`, `Registry`) require a `:name` in their child spec:
 
-## Mix guidelines
+      {DynamicSupervisor, name: Scout.MyDynamicSup}
+      DynamicSupervisor.start_child(Scout.MyDynamicSup, child_spec)
 
-- Read the docs and options before using tasks (by using `mix help task_name`)
-- To debug test failures, run tests in a specific file with `mix test test/my_test.exs` or run all previously failed tests with `mix test --failed`
-- `mix deps.clean --all` is **almost never needed**. **Avoid** using it unless you have good reason
+- Use `Task.async_stream(collection, fun, timeout: :infinity)` for concurrent enumeration with back-pressure.
 
-## Test guidelines
+## Mix Guidelines
 
-- **Always use `start_supervised!/1`** to start processes in tests as it guarantees cleanup between tests
-- **Avoid** `Process.sleep/1` and `Process.alive?/1` in tests
-  - Instead of sleeping to wait for a process to finish, **always** use `Process.monitor/1` and assert on the DOWN message:
+- Read the docs before using a task: `mix help task_name`
+- Debug test failures with `mix test test/my_test.exs` or `mix test --failed`
+- **Avoid** `mix deps.clean --all` unless you have a specific reason.
 
-      ref = Process.monitor(pid)
-      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+## Test Guidelines
 
-   - Instead of sleeping to synchronize before the next call, **always** use `_ = :sys.get_state/1` to ensure the process has handled prior messages
+- **Always** use `start_supervised!/1` to start processes in tests — guarantees cleanup between tests.
+- **Avoid** `Process.sleep/1` and `Process.alive?/1` in tests.
+  - To wait for a process to finish, use `Process.monitor/1` and assert on the DOWN message:
+
+        ref = Process.monitor(pid)
+        assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
+
+  - To synchronize before the next call, use `_ = :sys.get_state(pid)` to ensure prior messages are handled.
 <!-- phoenix:elixir-end -->
 
 <!-- phoenix:phoenix-start -->
-## Phoenix guidelines
+## Phoenix Guidelines
 
-- Remember Phoenix router `scope` blocks include an optional alias which is prefixed for all routes within the scope. **Always** be mindful of this when creating routes within a scope to avoid duplicate module prefixes.
+- Router `scope` blocks provide an alias prefix for all routes inside. **Never** create your own module alias for route definitions — the scope handles it:
 
-- You **never** need to create your own `alias` for route definitions! The `scope` provides the alias, ie:
-
-      scope "/admin", AppWeb.Admin do
+      scope "/admin", ScoutWeb.Admin do
         pipe_through :browser
-
-        live "/users", UserLive, :index
+        live "/users", UserLive, :index  # → ScoutWeb.Admin.UserLive
       end
 
-  the UserLive route would point to the `AppWeb.Admin.UserLive` module
-
-- `Phoenix.View` no longer is needed or included with Phoenix, don't use it
+- `Phoenix.View` is not included in Phoenix 1.8. Do not use it.
 <!-- phoenix:phoenix-end -->
 
 <!-- phoenix:ecto-start -->
 ## Ecto Guidelines
 
-- **Always** preload Ecto associations in queries when they'll be accessed in templates, ie a message that needs to reference the `message.user.email`
-- Remember `import Ecto.Query` and other supporting modules when you write `seeds.exs`
-- `Ecto.Schema` fields always use the `:string` type, even for `:text`, columns, ie: `field :name, :string`
-- `Ecto.Changeset.validate_number/2` **DOES NOT SUPPORT the `:allow_nil` option**. By default, Ecto validations only run if a change for the given field exists and the change value is not nil, so such as option is never needed
-- You **must** use `Ecto.Changeset.get_field(changeset, :field)` to access changeset fields
-- Fields which are set programmatically, such as `user_id`, must not be listed in `cast` calls or similar for security purposes. Instead they must be explicitly set when creating the struct
-- **Always** invoke `mix ecto.gen.migration migration_name_using_underscores` when generating migration files, so the correct timestamp and conventions are applied
+- **Always** preload associations in queries when they'll be accessed in templates.
+- `import Ecto.Query` when writing `seeds.exs`.
+- `Ecto.Schema` fields use `:string` type even for text columns: `field :body, :string`.
+- `Ecto.Changeset.validate_number/2` does not support `:allow_nil` — validations only run on non-nil changes by default; the option is never needed.
+- **Always** use `Ecto.Changeset.get_field(changeset, :field)` to read changeset values — **never** `changeset[:field]`.
+- Fields set programmatically (e.g. `user_id`) must **not** appear in `cast/2` — set them explicitly on the struct instead.
+- **Always** generate migrations with `mix ecto.gen.migration migration_name_using_underscores`.
 <!-- phoenix:ecto-end -->
 
 <!-- phoenix:html-start -->
-## Phoenix HTML guidelines
+## Phoenix HTML Guidelines
 
-- Phoenix templates **always** use `~H` or .html.heex files (known as HEEx), **never** use `~E`
-- **Always** use the imported `Phoenix.Component.form/1` and `Phoenix.Component.inputs_for/1` function to build forms. **Never** use `Phoenix.HTML.form_for` or `Phoenix.HTML.inputs_for` as they are outdated
-- When building forms **always** use the already imported `Phoenix.Component.to_form/2` (`assign(socket, form: to_form(...))` and `<.form for={@form} id="msg-form">`), then access those forms in the template via `@form[:field]`
-- **Always** add unique DOM IDs to key elements (like forms, buttons, etc) when writing templates, these IDs can later be used in tests (`<.form for={@form} id="product-form">`)
-- For "app wide" template imports, you can import/alias into the `my_app_web.ex`'s `html_helpers` block, so they will be available to all LiveViews, LiveComponent's, and all modules that do `use MyAppWeb, :html` (replace "my_app" by the actual app name)
-
-- Elixir supports `if/else` but **does NOT support `if/else if` or `if/elsif`**. **Never use `else if` or `elseif` in Elixir**, **always** use `cond` or `case` for multiple conditionals.
-
-  **Never do this (invalid)**:
-
-      <%= if condition do %>
-        ...
-      <% else if other_condition %>
-        ...
-      <% end %>
-
-  Instead **always** do this:
-
-      <%= cond do %>
-        <% condition -> %>
-          ...
-        <% condition2 -> %>
-          ...
-        <% true -> %>
-          ...
-      <% end %>
-
-- HEEx require special tag annotation if you want to insert literal curly's like `{` or `}`. If you want to show a textual code snippet on the page in a `<pre>` or `<code>` block you *must* annotate the parent tag with `phx-no-curly-interpolation`:
+- Templates always use `~H` sigil or `.html.heex` files. **Never** use `~E`.
+- **Always** use `Phoenix.Component.form/1` and `inputs_for/1`. **Never** use the deprecated `Phoenix.HTML.form_for` or `Phoenix.HTML.inputs_for`.
+- **Always** use `to_form/2` to build forms: `assign(socket, form: to_form(changeset))`. Access fields in templates via `@form[:field]`.
+- **Always** add unique DOM IDs to key elements (forms, buttons) for testability.
+- For app-wide template imports, add to `scout_web.ex`'s `html_helpers` block.
+- `if/else` is supported; `if/else if` / `if/elsif` is **not**. **Always** use `cond` or `case` for multiple conditions in templates.
+- Use `phx-no-curly-interpolation` on tags containing literal `{` or `}` (e.g. code snippets):
 
       <code phx-no-curly-interpolation>
         let obj = {key: "val"}
       </code>
 
-  Within `phx-no-curly-interpolation` annotated tags, you can use `{` and `}` without escaping them, and dynamic Elixir expressions can still be used with `<%= ... %>` syntax
-
-- HEEx class attrs support lists, but you must **always** use list `[...]` syntax. You can use the class list syntax to conditionally add classes, **always do this for multiple class values**:
+- HEEx class attributes with multiple or conditional values **must** use list syntax `[...]`:
 
       <a class={[
         "px-2 text-white",
-        @some_flag && "py-5",
-        if(@other_condition, do: "border-red-500", else: "border-blue-100"),
-        ...
+        @flag && "py-5",
+        if(@cond, do: "border-red-500", else: "border-blue-100"),
       ]}>Text</a>
 
-  and **always** wrap `if`'s inside `{...}` expressions with parens, like done above (`if(@other_condition, do: "...", else: "...")`)
+  **Never** omit the `[...]` — it raises a compile-time syntax error.
 
-  and **never** do this, since it's invalid (note the missing `[` and `]`):
+- **Never** use `<% Enum.each %>` for template content. **Always** use `<%= for item <- @collection do %>`.
+- HEEx comments: `<%!-- comment --%>`. **Always** use this syntax for template comments.
+- Use `{...}` for interpolation in tag **attributes** and tag body **values**. Use `<%= ... %>` **only** for block constructs (`if`, `cond`, `case`, `for`) inside tag bodies. **Never** use `<%= %>` inside tag attributes.
 
-      <a class={
-        "px-2 text-white",
-        @some_flag && "py-5"
-      }> ...
-      => Raises compile syntax error on invalid HEEx attr syntax
-
-- **Never** use `<% Enum.each %>` or non-for comprehensions for generating template content, instead **always** use `<%= for item <- @collection do %>`
-- HEEx HTML comments use `<%!-- comment --%>`. **Always** use the HEEx HTML comment syntax for template comments (`<%!-- comment --%>`)
-- HEEx allows interpolation via `{...}` and `<%= ... %>`, but the `<%= %>` **only** works within tag bodies. **Always** use the `{...}` syntax for interpolation within tag attributes, and for interpolation of values within tag bodies. **Always** interpolate block constructs (if, cond, case, for) within tag bodies using `<%= ... %>`.
-
-  **Always** do this:
+  **Always do this:**
 
       <div id={@id}>
         {@my_assign}
-        <%= if @some_block_condition do %>
+        <%= if @condition do %>
           {@another_assign}
         <% end %>
       </div>
 
-  and **Never** do this – the program will terminate with a syntax error:
+  **Never do this** — terminates with a syntax error:
 
-      <%!-- THIS IS INVALID NEVER EVER DO THIS --%>
+      <%!-- INVALID --%>
       <div id="<%= @invalid_interpolation %>">
         {if @invalid_block_construct do}
         {end}
@@ -213,98 +395,47 @@ custom classes must fully style the input
 <!-- phoenix:html-end -->
 
 <!-- phoenix:liveview-start -->
-## Phoenix LiveView guidelines
+## Phoenix LiveView Guidelines
 
-- **Never** use the deprecated `live_redirect` and `live_patch` functions, instead **always** use the `<.link navigate={href}>` and  `<.link patch={href}>` in templates, and `push_navigate` and `push_patch` functions LiveViews
-- **Avoid LiveComponent's** unless you have a strong, specific need for them
-- LiveViews should be named like `AppWeb.WeatherLive`, with a `Live` suffix. When you go to add LiveView routes to the router, the default `:browser` scope is **already aliased** with the `AppWeb` module, so you can just do `live "/weather", WeatherLive`
+- **Never** use deprecated `live_redirect` / `live_patch`. Use `<.link navigate={...}>` / `<.link patch={...}>` in templates and `push_navigate` / `push_patch` in LiveViews.
+- **Avoid LiveComponents** unless there is a strong, specific need.
+- LiveViews are named `ScoutWeb.FeatureLive` (with `Live` suffix). The default `:browser` scope aliases `ScoutWeb`, so routes are just `live "/feature", FeatureLive`.
 
-### LiveView streams
+### LiveView Streams
 
-- **Always** use LiveView streams for collections for assigning regular lists to avoid memory ballooning and runtime termination with the following operations:
-  - basic append of N items - `stream(socket, :messages, [new_msg])`
-  - resetting stream with new items - `stream(socket, :messages, [new_msg], reset: true)` (e.g. for filtering items)
-  - prepend to stream - `stream(socket, :messages, [new_msg], at: -1)`
-  - deleting items - `stream_delete(socket, :messages, msg)`
+**Always** use streams for rendered collections — never assign large lists directly to the socket.
 
-- When using the `stream/3` interfaces in the LiveView, the LiveView template must 1) always set `phx-update="stream"` on the parent element, with a DOM id on the parent element like `id="messages"` and 2) consume the `@streams.stream_name` collection and use the id as the DOM id for each child. For a call like `stream(socket, :messages, [new_msg])` in the LiveView, the template would be:
+| Operation | Code |
+| --- | --- |
+| Initial load / append | `stream(socket, :items, items)` |
+| Reset (e.g. after filter) | `stream(socket, :items, items, reset: true)` |
+| Prepend | `stream(socket, :items, [item], at: -1)` |
+| Delete item | `stream_delete(socket, :items, item)` |
+| Update/re-render item | `stream_insert(socket, :items, item)` |
 
-      <div id="messages" phx-update="stream">
-        <div :for={{id, msg} <- @streams.messages} id={id}>
-          {msg.text}
-        </div>
+Stream template pattern — `phx-update="stream"` on the parent, stream id on each child:
+
+    <div id="items" phx-update="stream">
+      <div :for={{id, item} <- @streams.items} id={id}>
+        {item.name}
       </div>
+    </div>
 
-- LiveView streams are *not* enumerable, so you cannot use `Enum.filter/2` or `Enum.reject/2` on them. Instead, if you want to filter, prune, or refresh a list of items on the UI, you **must refetch the data and re-stream the entire stream collection, passing reset: true**:
+- Streams are **not enumerable** — cannot use `Enum.filter/2` etc. To filter, refetch data and `stream(..., reset: true)`.
+- Streams don't support counting or empty-state detection. Track counts in a separate assign; use `hidden only:block` Tailwind classes for empty states.
+- When an assign change should update content **inside** streamed items, you **must** also `stream_insert` those items to re-render them.
+- **Never** use deprecated `phx-update="append"` or `phx-update="prepend"`.
 
-      def handle_event("filter", %{"filter" => filter}, socket) do
-        # re-fetch the messages based on the filter
-        messages = list_messages(filter)
+### LiveView JavaScript Interop
 
-        {:noreply,
-         socket
-         |> assign(:messages_empty?, messages == [])
-         # reset the stream with the new messages
-         |> stream(:messages, messages, reset: true)}
-      end
+- When `phx-hook` manages its own DOM: also set `phx-update="ignore"`.
+- **Always** provide a unique DOM `id` alongside `phx-hook` — omitting it raises a compiler error.
 
-- LiveView streams *do not support counting or empty states*. If you need to display a count, you must track it using a separate assign. For empty states, you can use Tailwind classes:
+#### Inline Colocated JS Hooks
 
-      <div id="tasks" phx-update="stream">
-        <div class="hidden only:block">No tasks yet</div>
-        <div :for={{id, task} <- @streams.tasks} id={id}>
-          {task.name}
-        </div>
-      </div>
+**Never** write raw `<script>` tags in HEEx templates. **Always** use colocated hook script tags:
 
-  The above only works if the empty state is the only HTML block alongside the stream for-comprehension.
-
-- When updating an assign that should change content inside any streamed item(s), you MUST re-stream the items
-  along with the updated assign:
-
-      def handle_event("edit_message", %{"message_id" => message_id}, socket) do
-        message = Chat.get_message!(message_id)
-        edit_form = to_form(Chat.change_message(message, %{content: message.content}))
-
-        # re-insert message so @editing_message_id toggle logic takes effect for that stream item
-        {:noreply,
-         socket
-         |> stream_insert(:messages, message)
-         |> assign(:editing_message_id, String.to_integer(message_id))
-         |> assign(:edit_form, edit_form)}
-      end
-
-  And in the template:
-
-      <div id="messages" phx-update="stream">
-        <div :for={{id, message} <- @streams.messages} id={id} class="flex group">
-          {message.username}
-          <%= if @editing_message_id == message.id do %>
-            <%!-- Edit mode --%>
-            <.form for={@edit_form} id="edit-form-#{message.id}" phx-submit="save_edit">
-              ...
-            </.form>
-          <% end %>
-        </div>
-      </div>
-
-- **Never** use the deprecated `phx-update="append"` or `phx-update="prepend"` for collections
-
-### LiveView JavaScript interop
-
-- Remember anytime you use `phx-hook="MyHook"` and that JS hook manages its own DOM, you **must** also set the `phx-update="ignore"` attribute
-- **Always** provide an unique DOM id alongside `phx-hook` otherwise a compiler error will be raised
-
-LiveView hooks come in two flavors, 1) colocated js hooks for "inline" scripts defined inside HEEx,
-and 2) external `phx-hook` annotations where JavaScript object literals are defined and passed to the `LiveSocket` constructor.
-
-#### Inline colocated js hooks
-
-**Never** write raw embedded `<script>` tags in heex as they are incompatible with LiveView.
-Instead, **always use a colocated js hook script tag (`:type={Phoenix.LiveView.ColocatedHook}`)
-when writing scripts inside the template**:
-
-    <input type="text" name="user[phone_number]" id="user-phone-number" phx-hook=".PhoneNumber" />
+    <input type="text" id="user-phone" phx-hook=".PhoneNumber" />
     <script :type={Phoenix.LiveView.ColocatedHook} name=".PhoneNumber">
       export default {
         mounted() {
@@ -318,13 +449,12 @@ when writing scripts inside the template**:
       }
     </script>
 
-- colocated hooks are automatically integrated into the app.js bundle
-- colocated hooks names **MUST ALWAYS** start with a `.` prefix, i.e. `.PhoneNumber`
+- Colocated hooks are automatically bundled into `app.js`.
+- Colocated hook names **must** start with `.` (e.g. `.PhoneNumber`).
 
 #### External phx-hook
 
-External JS hooks (`<div id="myhook" phx-hook="MyHook">`) must be placed in `assets/js/` and passed to the
-LiveSocket constructor:
+Place in `assets/js/` and pass to `LiveSocket`:
 
     const MyHook = {
       mounted() { ... }
@@ -333,117 +463,155 @@ LiveSocket constructor:
       hooks: { MyHook }
     });
 
-#### Pushing events between client and server
+#### Pushing Events Between Client and Server
 
-Use LiveView's `push_event/3` when you need to push events/data to the client for a phx-hook to handle.
-**Always** return or rebind the socket on `push_event/3` when pushing events:
+Use `push_event/3` to push data from the server to a JS hook. **Always** return or rebind the socket:
 
-    # re-bind socket so we maintain event state to be pushed
+    # Re-bind so event state is maintained
     socket = push_event(socket, "my_event", %{...})
 
-    # or return the modified socket directly:
+    # Or return directly
     def handle_event("some_event", _, socket) do
       {:noreply, push_event(socket, "my_event", %{...})}
     end
 
-Pushed events can then be picked up in a JS hook with `this.handleEvent`:
+Client receives via `this.handleEvent`:
 
     mounted() {
       this.handleEvent("my_event", data => console.log("from server:", data));
     }
 
-Clients can also push an event to the server and receive a reply with `this.pushEvent`:
+Client pushes events to the server with `this.pushEvent`, server replies via `{:reply, payload, socket}`:
 
     mounted() {
       this.el.addEventListener("click", e => {
-        this.pushEvent("my_event", { one: 1 }, reply => console.log("got reply from server:", reply));
+        this.pushEvent("my_event", { one: 1 }, reply => console.log("reply:", reply));
       })
     }
-
-Where the server handled it via:
 
     def handle_event("my_event", %{"one" => 1}, socket) do
       {:reply, %{two: 2}, socket}
     end
 
-### LiveView tests
+### LiveView Tests
 
-- `Phoenix.LiveViewTest` module and `LazyHTML` (included) for making your assertions
-- Form tests are driven by `Phoenix.LiveViewTest`'s `render_submit/2` and `render_change/2` functions
-- Come up with a step-by-step test plan that splits major test cases into small, isolated files. You may start with simpler tests that verify content exists, gradually add interaction tests
-- **Always reference the key element IDs you added in the LiveView templates in your tests** for `Phoenix.LiveViewTest` functions like `element/2`, `has_element/2`, selectors, etc
-- **Never** tests again raw HTML, **always** use `element/2`, `has_element/2`, and similar: `assert has_element?(view, "#my-form")`
-- Instead of relying on testing text content, which can change, favor testing for the presence of key elements
-- Focus on testing outcomes rather than implementation details
-- Be aware that `Phoenix.Component` functions like `<.form>` might produce different HTML than expected. Test against the output HTML structure, not your mental model of what you expect it to be
-- When facing test failures with element selectors, add debug statements to print the actual HTML, but use `LazyHTML` selectors to limit the output, ie:
+- Use `Phoenix.LiveViewTest` and `LazyHTML` (both included) for assertions.
+- Form tests use `render_submit/2` and `render_change/2`.
+- **Always** reference key DOM IDs you added in templates: `has_element?(view, "#my-form")`.
+- **Never** assert against raw HTML strings — use `element/2`, `has_element?/2`, and similar.
+- Test outcomes (what users see), not implementation details.
+- For selector debugging, use `LazyHTML` to limit output:
 
       html = render(view)
       document = LazyHTML.from_fragment(html)
-      matches = LazyHTML.filter(document, "your-complex-selector")
-      IO.inspect(matches, label: "Matches")
+      LazyHTML.filter(document, "your-complex-selector") |> IO.inspect(label: "matches")
 
-### Form handling
+### Scout-Specific LiveView Patterns
 
-#### Creating a form from params
+#### Client-Side Details Toggle (JobsLive)
 
-If you want to create a form based on `handle_event` params:
+When a job card's description is **already preloaded** from the DB, expand/collapse entirely client-side with `JS.toggle` — no server round-trip:
 
-    def handle_event("submitted", params, socket) do
-      {:noreply, assign(socket, form: to_form(params))}
-    end
+```heex
+<%!-- Toggle the details section and swap button labels simultaneously --%>
+<button
+  phx-click={
+    JS.toggle(to: "#details-#{job.id}")
+    |> JS.toggle(to: "#details-show-#{job.id}")
+    |> JS.toggle(to: "#details-less-#{job.id}")
+  }
+>
+  <span id={"details-show-#{job.id}"}>Details <.icon name="hero-chevron-down" class="w-3 h-3 inline" /></span>
+  <span id={"details-less-#{job.id}"} class="hidden">Less <.icon name="hero-chevron-up" class="w-3 h-3 inline" /></span>
+</button>
 
-When you pass a map to `to_form/1`, it assumes said map contains the form params, which are expected to have string keys.
+<%!-- Details section: hidden by default, no :if — always in DOM --%>
+<div id={"details-#{job.id}"} class="hidden border-t border-gray-100 px-4 pt-4 pb-5">
+  ...
+</div>
+```
 
-You can also specify a name to nest the params:
+`JS.toggle` adds `hidden` class when absent and removes it when present. This works perfectly for paired show/hide labels.
+
+**Always** wrap the description `<div>` with `phx-update="ignore"` to prevent LiveView from collapsing expanded state on re-render:
+
+```heex
+<div id={"desc-wrap-#{job.id}"} phx-update="ignore">
+  <p id={"desc-text-#{job.id}"} class="line-clamp-5 whitespace-pre-line">
+    {job.description}
+  </p>
+</div>
+```
+
+#### Read-More Colocated Hook
+
+Used in `JobsLive` to expand long descriptions without a server round-trip:
+
+```heex
+<button
+  id={"read-more-#{job.id}"}
+  phx-hook=".ReadMore"
+  data-text={"desc-text-#{job.id}"}
+  data-more={"desc-more-#{job.id}"}
+>
+  Read full description
+</button>
+
+<script :type={Phoenix.LiveView.ColocatedHook} name=".ReadMore">
+  export default {
+    mounted() {
+      this.el.addEventListener("click", () => {
+        const textEl = document.getElementById(this.el.dataset.text);
+        const moreEl = document.getElementById(this.el.dataset.more);
+        if (textEl) textEl.classList.remove("line-clamp-5");
+        if (moreEl) moreEl.style.display = "none";
+      });
+    }
+  }
+</script>
+```
+
+### Form Handling
+
+**Always** use `to_form/2` in the LiveView and `<.input>` in the template. Drive all form state from `@form` — **never** from `@changeset` — in templates.
+
+    <%!-- ALWAYS (valid) --%>
+    <.form for={@form} id="my-form" phx-change="validate" phx-submit="save">
+      <.input field={@form[:field]} type="text" />
+    </.form>
+
+    <%!-- NEVER (causes errors) --%>
+    <.form for={@changeset} id="my-form">
+      <.input field={@changeset[:field]} type="text" />
+    </.form>
+
+- **Never** use `<.form let={f} ...>` — always use `<.form for={@form} ...>`.
+- You are **forbidden** from accessing a changeset directly in templates.
+
+#### Creating a Form from Params
 
     def handle_event("submitted", %{"user" => user_params}, socket) do
       {:noreply, assign(socket, form: to_form(user_params, as: :user))}
     end
 
-#### Creating a form from changesets
+When passing a plain map to `to_form/1`, it treats it as string-keyed form params.
 
-When using changesets, the underlying data, form params, and errors are retrieved from it. The `:as` option is automatically computed too. E.g. if you have a user schema:
+#### Creating a Form from a Changeset
 
-    defmodule MyApp.Users.User do
-      use Ecto.Schema
-      ...
-    end
+The `:as` option is inferred automatically from the schema name:
 
-And then you create a changeset that you pass to `to_form`:
-
-    %MyApp.Users.User{}
+    %Scout.Users.User{}
     |> Ecto.Changeset.change()
     |> to_form()
+    # Params arrive as %{"user" => user_params} on submit
 
-Once the form is submitted, the params will be available under `%{"user" => user_params}`.
+In the template:
 
-In the template, the form form assign can be passed to the `<.form>` function component:
-
-    <.form for={@form} id="todo-form" phx-change="validate" phx-submit="save">
+    <.form for={@form} id="user-form" phx-change="validate" phx-submit="save">
       <.input field={@form[:field]} type="text" />
     </.form>
 
-Always give the form an explicit, unique DOM ID, like `id="todo-form"`.
-
-#### Avoiding form errors
-
-**Always** use a form assigned via `to_form/2` in the LiveView, and the `<.input>` component in the template. In the template **always access forms this**:
-
-    <%!-- ALWAYS do this (valid) --%>
-    <.form for={@form} id="my-form">
-      <.input field={@form[:field]} type="text" />
-    </.form>
-
-And **never** do this:
-
-    <%!-- NEVER do this (invalid) --%>
-    <.form for={@changeset} id="my-form">
-      <.input field={@changeset[:field]} type="text" />
-    </.form>
-
-- You are FORBIDDEN from accessing the changeset in the template as it will cause errors
-- **Never** use `<.form let={f} ...>` in the template, instead **always use `<.form for={@form} ...>`**, then drive all form references from the form assign as in `@form[:field]`. The UI should **always** be driven by a `to_form/2` assigned in the LiveView module that is derived from a changeset
+Always give forms an explicit, unique DOM ID (e.g. `id="user-form"`).
 <!-- phoenix:liveview-end -->
 
 <!-- usage-rules-end -->

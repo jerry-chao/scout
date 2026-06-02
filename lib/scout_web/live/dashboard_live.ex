@@ -8,7 +8,15 @@ defmodule ScoutWeb.DashboardLive do
     filters = Scout.Accounts.list_user_filters(user.id)
     total_jobs = Scout.Repo.aggregate(Scout.Jobs.Job, :count)
     total_companies = Scout.Repo.aggregate(Scout.Jobs.Company, :count)
-    {:ok, assign(socket, user: user, filters: filters, new_jobs_count: 0, total_jobs: total_jobs, total_companies: total_companies)}
+
+    {:ok,
+     assign(socket,
+       user: user,
+       filters: filters,
+       new_jobs_count: 0,
+       total_jobs: total_jobs,
+       total_companies: total_companies
+     )}
   end
 
   def handle_event("delete", %{"id" => id}, socket) do
@@ -66,7 +74,12 @@ defmodule ScoutWeb.DashboardLive do
                 <span :if={f.visa_sponsorship} class="badge badge-info badge-sm">Visa</span>
               </div>
             </div>
-            <button phx-click="delete" phx-value-id={f.id} data-confirm="Delete this filter?" class="btn btn-ghost btn-sm text-error">
+            <button
+              phx-click="delete"
+              phx-value-id={f.id}
+              data-confirm="Delete this filter?"
+              class="btn btn-ghost btn-sm text-error"
+            >
               Delete
             </button>
           </div>
@@ -76,7 +89,9 @@ defmodule ScoutWeb.DashboardLive do
       <div :if={@filters == []} class="card bg-base-200 border-2 border-dashed border-base-300">
         <div class="card-body items-center text-center">
           <p class="opacity-50">No filters yet.</p>
-          <.link navigate={~p"/filters"} class="link link-primary mt-2">Create your first filter →</.link>
+          <.link navigate={~p"/filters"} class="link link-primary mt-2">
+            Create your first filter →
+          </.link>
         </div>
       </div>
     </Layouts.app>

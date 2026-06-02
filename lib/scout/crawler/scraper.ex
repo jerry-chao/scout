@@ -9,8 +9,11 @@ defmodule Scout.Crawler.Scraper do
           jobs = parse(company.ats_type, doc, company)
           {:ok, jobs}
 
-        {:ok, %{status: status}} -> {:error, {:http, status}}
-        {:error, reason} -> {:error, reason}
+        {:ok, %{status: status}} ->
+          {:error, {:http, status}}
+
+        {:error, reason} ->
+          {:error, reason}
       end
     rescue
       e -> {:error, Exception.message(e)}

@@ -32,7 +32,8 @@ companies =
   |> Enum.into(%{}, fn c -> {c.name, c} end)
 
 jobs = [
-  {"Google", "Software Engineer, Cloud Platform", "San Francisco", "full_time", "mid", true, true},
+  {"Google", "Software Engineer, Cloud Platform", "San Francisco", "full_time", "mid", true,
+   true},
   {"Google", "Research Scientist, DeepMind", "London", "full_time", "senior", false, true},
   {"Meta", "Backend Engineer, Integrity", "New York", "full_time", "mid", false, true},
   {"Meta", "ML Engineer, Safety", "Remote", "full_time", "senior", true, false},
@@ -46,7 +47,8 @@ jobs = [
   {"Netflix", "Data Engineer, Content", "San Francisco", "full_time", "mid", false, false},
   {"Stripe", "Backend Engineer, Payments", "San Francisco", "full_time", "mid", false, true},
   {"Stripe", "Product Manager, Connect", "Remote", "full_time", "senior", true, false},
-  {"OpenAI", "Research Scientist, Alignment", "San Francisco", "full_time", "senior", false, true},
+  {"OpenAI", "Research Scientist, Alignment", "San Francisco", "full_time", "senior", false,
+   true},
   {"OpenAI", "ML Engineer, GPT", "Remote", "full_time", "mid", true, true},
   {"NVIDIA", "CUDA Engineer, GPU Computing", "Austin", "full_time", "senior", false, true},
   {"Cloudflare", "Systems Engineer, Edge", "Austin", "full_time", "mid", false, true},
@@ -60,7 +62,8 @@ jobs = [
   {"Uber", "ML Engineer, Pricing", "New York", "full_time", "mid", false, true},
   {"Lyft", "Mobile Engineer, Rider", "San Francisco", "full_time", "entry", false, false},
   {"Shopify", "Full Stack Engineer, Storefront", "Remote", "full_time", "mid", true, false},
-  {"Salesforce", "Platform Engineer, Heroku", "San Francisco", "full_time", "senior", false, true},
+  {"Salesforce", "Platform Engineer, Heroku", "San Francisco", "full_time", "senior", false,
+   true},
   {"Salesforce", "QA Engineer, Commerce Cloud", "Remote", "contract", "mid", true, false}
 ]
 
@@ -68,6 +71,7 @@ jobs
 |> Enum.with_index()
 |> Enum.each(fn {{name, title, loc, type, level, remote, visa}, i} ->
   c = companies[name]
+
   Repo.insert!(%Job{
     title: title,
     company_id: c.id,

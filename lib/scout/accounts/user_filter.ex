@@ -17,7 +17,17 @@ defmodule Scout.Accounts.UserFilter do
 
   def changeset(filter, attrs) do
     filter
-    |> cast(attrs, [:user_id, :name, :roles, :locations, :job_types, :experience_levels, :remote_only, :visa_sponsorship, :active])
+    |> cast(attrs, [
+      :user_id,
+      :name,
+      :roles,
+      :locations,
+      :job_types,
+      :experience_levels,
+      :remote_only,
+      :visa_sponsorship,
+      :active
+    ])
     |> validate_required([:user_id, :name])
     |> foreign_key_constraint(:user_id)
   end

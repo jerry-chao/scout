@@ -15,6 +15,9 @@ defmodule Scout.Accounts do
   end
 
   def create_user_filter(attrs), do: %UserFilter{} |> UserFilter.changeset(attrs) |> Repo.insert()
-  def update_user_filter(%UserFilter{} = filter, attrs), do: filter |> UserFilter.changeset(attrs) |> Repo.update()
+
+  def update_user_filter(%UserFilter{} = filter, attrs),
+    do: filter |> UserFilter.changeset(attrs) |> Repo.update()
+
   def delete_user_filter(%UserFilter{} = filter), do: Repo.delete(filter)
 end

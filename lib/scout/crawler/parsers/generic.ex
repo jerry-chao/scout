@@ -7,6 +7,7 @@ defmodule Scout.Crawler.Parsers.Generic do
     |> Enum.filter(&job_link?/1)
     |> Enum.map(fn link ->
       href = LazyHTML.attribute(link, "href") |> List.first("")
+
       %{
         title: LazyHTML.text(link) |> String.trim(),
         url: resolve_url(href, company.careers_url),
@@ -18,7 +19,7 @@ defmodule Scout.Crawler.Parsers.Generic do
 
   defp job_link?(link) do
     text = LazyHTML.text(link) |> String.downcase()
-    href = (LazyHTML.attribute(link, "href") |> List.first("")) |> String.downcase()
+    href = LazyHTML.attribute(link, "href") |> List.first("") |> String.downcase()
     Enum.any?(@keywords, &(String.contains?(text, &1) or String.contains?(href, &1)))
   end
 

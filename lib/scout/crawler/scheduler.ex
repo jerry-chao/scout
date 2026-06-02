@@ -30,7 +30,9 @@ defmodule Scout.Crawler.Scheduler do
         case Scout.Crawler.Scraper.scrape_company(company) do
           {:ok, [_ | _] = jobs} ->
             Phoenix.PubSub.broadcast(Scout.PubSub, "jobs", {:new_jobs, jobs})
-          _ -> :ok
+
+          _ ->
+            :ok
         end
       end)
     end)

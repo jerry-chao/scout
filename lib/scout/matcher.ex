@@ -1,11 +1,22 @@
 defmodule Scout.Matcher do
   defmodule UserFilter do
-    defstruct roles: [], locations: [], job_types: [], experience_levels: [],
-              remote_only: false, visa_sponsorship: false
+    defstruct roles: [],
+              locations: [],
+              job_types: [],
+              experience_levels: [],
+              remote_only: false,
+              visa_sponsorship: false
   end
 
   defmodule Job do
-    defstruct [:title, :location, :job_type, :experience_level, remote: false, visa_sponsorship: false]
+    defstruct [
+      :title,
+      :location,
+      :job_type,
+      :experience_level,
+      remote: false,
+      visa_sponsorship: false
+    ]
   end
 
   def match_jobs(filter, jobs), do: Enum.filter(jobs, &match_job?(filter, &1))
@@ -20,6 +31,7 @@ defmodule Scout.Matcher do
   end
 
   defp matches_list?([], _value), do: true
+
   defp matches_list?(keywords, value) do
     downcased = String.downcase(value)
     Enum.any?(keywords, &String.contains?(downcased, String.downcase(&1)))

@@ -11,15 +11,18 @@ defmodule Scout.Crawler.Parsers.Greenhouse do
           href = LazyHTML.attribute(links, "href") |> List.first("")
           external_id = href |> String.split("/") |> List.last()
 
-          [%{
-            title: Enum.map(links, &LazyHTML.text/1) |> List.first("") |> String.trim(),
-            location: Enum.map(locations, &LazyHTML.text/1) |> List.first("") |> String.trim(),
-            url: resolve_url(href, company.careers_url),
-            external_id: external_id,
-            company_id: company.id
-          }]
+          [
+            %{
+              title: Enum.map(links, &LazyHTML.text/1) |> List.first("") |> String.trim(),
+              location: Enum.map(locations, &LazyHTML.text/1) |> List.first("") |> String.trim(),
+              url: resolve_url(href, company.careers_url),
+              external_id: external_id,
+              company_id: company.id
+            }
+          ]
 
-        _ -> []
+        _ ->
+          []
       end
     end)
   end

@@ -56,19 +56,25 @@ defmodule ScoutWeb.LandingLive do
         <div class="card bg-base-200">
           <div class="card-body">
             <h3 class="card-title text-primary">01 — Browse</h3>
-            <p class="opacity-70">No signup needed. See real-time jobs from top companies the moment you open Scout.</p>
+            <p class="opacity-70">
+              No signup needed. See real-time jobs from top companies the moment you open Scout.
+            </p>
           </div>
         </div>
         <div class="card bg-base-200">
           <div class="card-body">
             <h3 class="card-title text-primary">02 — Filter</h3>
-            <p class="opacity-70">Set your role, location, and preferences once. Jobs that match come to you automatically.</p>
+            <p class="opacity-70">
+              Set your role, location, and preferences once. Jobs that match come to you automatically.
+            </p>
           </div>
         </div>
         <div class="card bg-base-200">
           <div class="card-body">
             <h3 class="card-title text-primary">03 — Apply First</h3>
-            <p class="opacity-70">Get alerts within minutes of a posting going live. Apply before the first wave.</p>
+            <p class="opacity-70">
+              Get alerts within minutes of a posting going live. Apply before the first wave.
+            </p>
           </div>
         </div>
       </div>

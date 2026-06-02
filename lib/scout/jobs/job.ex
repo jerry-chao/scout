@@ -19,7 +19,19 @@ defmodule Scout.Jobs.Job do
 
   def changeset(job, attrs) do
     job
-    |> cast(attrs, [:title, :company_id, :url, :location, :job_type, :experience_level, :remote, :visa_sponsorship, :description, :external_id, :discovered_at])
+    |> cast(attrs, [
+      :title,
+      :company_id,
+      :url,
+      :location,
+      :job_type,
+      :experience_level,
+      :remote,
+      :visa_sponsorship,
+      :description,
+      :external_id,
+      :discovered_at
+    ])
     |> validate_required([:title, :company_id, :url])
     |> foreign_key_constraint(:company_id)
     |> unique_constraint([:company_id, :external_id])
