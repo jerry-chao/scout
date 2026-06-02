@@ -1,5 +1,13 @@
 defmodule Scout.Crawler.Scraper do
-  alias Scout.Crawler.Parsers.{Greenhouse, Generic}
+  alias Scout.Crawler.Parsers.{Greenhouse, Generic, Beisen}
+
+  def scrape_company(%{ats_type: "beisen"} = company) do
+    try do
+      Beisen.scrape(company)
+    rescue
+      e -> {:error, Exception.message(e)}
+    end
+  end
 
   def scrape_company(company) do
     try do

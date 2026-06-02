@@ -24,7 +24,8 @@ companies =
     {"Uber", "https://uber.com/careers", "custom"},
     {"Lyft", "https://lyft.com/careers", "custom"},
     {"Shopify", "https://shopify.com/careers", "custom"},
-    {"Salesforce", "https://salesforce.com/careers", "custom"}
+    {"Salesforce", "https://salesforce.com/careers", "custom"},
+    {"甘李药业", "https://glxiaozhao.zhiye.com/campus/jobs", "beisen"}
   ]
   |> Enum.map(fn {name, url, ats} ->
     Repo.insert!(%Company{name: name, careers_url: url, ats_type: ats}, on_conflict: :nothing)

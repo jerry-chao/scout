@@ -15,9 +15,9 @@ defmodule ScoutWeb.Layouts do
       </div>
       <div class="flex-none">
         <ul class="menu menu-horizontal px-1 space-x-1 items-center">
-          <li><.link navigate={~p"/jobs"} class="btn btn-ghost btn-sm">Jobs</.link></li>
-          <li><.link navigate={~p"/filters"} class="btn btn-ghost btn-sm">Alerts</.link></li>
-          <li><.link navigate={~p"/dashboard"} class="btn btn-ghost btn-sm">Dashboard</.link></li>
+          <li><.link navigate={~p"/jobs"} class="btn btn-ghost btn-sm">职位</.link></li>
+                    <li><.link navigate={~p"/filters"} class="btn btn-ghost btn-sm">提醒</.link></li>
+                    <li><.link navigate={~p"/dashboard"} class="btn btn-ghost btn-sm">数据看板</.link></li>
           <li><.theme_toggle /></li>
         </ul>
       </div>
@@ -30,7 +30,7 @@ defmodule ScoutWeb.Layouts do
     </main>
 
     <footer class="footer footer-center p-4 bg-base-200 text-base-content mt-16">
-      <p>Scout — Real-time job monitoring powered by Elixir & Phoenix 1.8</p>
+      <p>Scout — 基于 Elixir & Phoenix 1.8 的实时职位监控平台</p>
     </footer>
 
     <.flash_group flash={@flash} />
@@ -48,23 +48,23 @@ defmodule ScoutWeb.Layouts do
       <.flash
         id="client-error"
         kind={:error}
-        title={gettext("We can't find the internet")}
+        title={gettext("网络连接失败")}
         phx-disconnected={show(".phx-client-error #client-error") |> JS.remove_attribute("hidden")}
         phx-connected={hide("#client-error") |> JS.set_attribute({"hidden", ""})}
         hidden
       >
-        {gettext("Attempting to reconnect")}
+        {gettext("正在尝试重新连接…")}
         <.icon name="hero-arrow-path" class="ml-1 size-3 motion-safe:animate-spin" />
       </.flash>
       <.flash
         id="server-error"
         kind={:error}
-        title={gettext("Something went wrong!")}
+        title={gettext("服务器出了点问题！")}
         phx-disconnected={show(".phx-server-error #server-error") |> JS.remove_attribute("hidden")}
         phx-connected={hide("#server-error") |> JS.set_attribute({"hidden", ""})}
         hidden
       >
-        {gettext("Attempting to reconnect")}
+        {gettext("正在尝试重新连接…")}
         <.icon name="hero-arrow-path" class="ml-1 size-3 motion-safe:animate-spin" />
       </.flash>
     </div>

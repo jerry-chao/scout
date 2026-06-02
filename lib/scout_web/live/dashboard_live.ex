@@ -33,23 +33,23 @@ defmodule ScoutWeb.DashboardLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash}>
-      <h2 class="text-2xl font-bold mb-8">Dashboard</h2>
+      <h2 class="text-2xl font-bold mb-8">数据看板</h2>
 
       <div class="stats stats-vertical lg:stats-horizontal shadow w-full mb-10">
         <div class="stat">
-          <div class="stat-title">Total Jobs</div>
+          <div class="stat-title">职位总数</div>
           <div class="stat-value">{@total_jobs}</div>
         </div>
         <div class="stat">
-          <div class="stat-title">Companies</div>
+          <div class="stat-title">公司数</div>
           <div class="stat-value">{@total_companies}</div>
         </div>
         <div class="stat">
-          <div class="stat-title">Active Filters</div>
+          <div class="stat-title">活跃过滤器</div>
           <div class="stat-value">{length(@filters)}</div>
         </div>
         <div class="stat">
-          <div class="stat-title">New Jobs (live)</div>
+          <div class="stat-title">新职位（实时）</div>
           <div class="stat-value text-primary flex items-center gap-2">
             {@new_jobs_count}
             <span :if={@new_jobs_count > 0} class="w-3 h-3 rounded-full bg-primary animate-pulse" />
@@ -58,8 +58,8 @@ defmodule ScoutWeb.DashboardLive do
       </div>
 
       <div class="flex items-center justify-between mb-4">
-        <h3 class="text-lg font-semibold">Your Filters</h3>
-        <.link navigate={~p"/filters"} class="btn btn-primary btn-sm">+ New Filter</.link>
+        <h3 class="text-lg font-semibold">我的过滤器</h3>
+        <.link navigate={~p"/filters"} class="btn btn-primary btn-sm">+ 新建过滤器</.link>
       </div>
 
       <div :if={@filters != []} class="space-y-3">
@@ -70,17 +70,17 @@ defmodule ScoutWeb.DashboardLive do
               <div class="flex flex-wrap gap-1 mt-1">
                 <span :for={role <- f.roles} class="badge badge-ghost badge-sm">{role}</span>
                 <span :for={loc <- f.locations} class="badge badge-ghost badge-sm">{loc}</span>
-                <span :if={f.remote_only} class="badge badge-success badge-sm">Remote</span>
-                <span :if={f.visa_sponsorship} class="badge badge-info badge-sm">Visa</span>
+                <span :if={f.remote_only} class="badge badge-success badge-sm">远程</span>
+                <span :if={f.visa_sponsorship} class="badge badge-info badge-sm">签证</span>
               </div>
             </div>
             <button
               phx-click="delete"
               phx-value-id={f.id}
-              data-confirm="Delete this filter?"
+              data-confirm="确定删除此过滤器？"
               class="btn btn-ghost btn-sm text-error"
             >
-              Delete
+              删除
             </button>
           </div>
         </div>
@@ -88,9 +88,9 @@ defmodule ScoutWeb.DashboardLive do
 
       <div :if={@filters == []} class="card bg-base-200 border-2 border-dashed border-base-300">
         <div class="card-body items-center text-center">
-          <p class="opacity-50">No filters yet.</p>
+          <p class="opacity-50">还没有过滤器。</p>
           <.link navigate={~p"/filters"} class="link link-primary mt-2">
-            Create your first filter →
+            创建第一个过滤器 →
           </.link>
         </div>
       </div>

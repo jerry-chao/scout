@@ -3,6 +3,6 @@ defmodule ScoutWeb.PageControllerTest do
 
   test "GET /", %{conn: conn} do
     conn = get(conn, ~p"/")
-    assert html_response(conn, 200) =~ "Stop refreshing job boards"
+    assert html_response(conn, 200) =~ "不再手动刷新招聘网站"
   end
 end

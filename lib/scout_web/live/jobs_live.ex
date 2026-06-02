@@ -82,33 +82,33 @@ defmodule ScoutWeb.JobsLive do
   defp maybe_put_bool(map, _key, val) when val in [nil, "false", false], do: map
   defp maybe_put_bool(map, key, _val), do: Map.put(map, key, true)
 
-  defp time_ago(nil), do: "never"
+  defp time_ago(nil), do: "从未"
 
   defp time_ago(%DateTime{} = dt) do
     diff = DateTime.diff(DateTime.utc_now(), dt, :second)
 
     cond do
-      diff < 60 -> "just now"
-      diff < 3600 -> "#{div(diff, 60)} min ago"
-      diff < 86400 -> "#{div(diff, 3600)}h ago"
-      true -> "#{div(diff, 86400)}d ago"
+      diff < 60 -> "刚刚"
+      diff < 3600 -> "#{div(diff, 60)} 分钟前"
+      diff < 86400 -> "#{div(diff, 3600)} 小时前"
+      true -> "#{div(diff, 86400)} 天前"
     end
   end
 
   defp remote_inline_badge(job) do
     if job.remote,
-      do: {"REMOTE", "text-emerald-700 bg-emerald-50 border border-emerald-200"},
+      do: {"远程", "text-emerald-700 bg-emerald-50 border border-emerald-200"},
       else: nil
   end
 
   defp attribute_badges(job) do
     [
       if(job.remote,
-        do: {"REMOTE", "border-emerald-500 text-emerald-700 bg-emerald-50"},
-        else: {"ON-SITE", "border-teal-500 text-teal-700 bg-teal-50"}
+        do: {"远程", "border-emerald-500 text-emerald-700 bg-emerald-50"},
+        else: {"现场", "border-teal-500 text-teal-700 bg-teal-50"}
       ),
       if(job.visa_sponsorship,
-        do: {"VISA SPONSORSHIP", "border-indigo-400 text-indigo-700 bg-indigo-50"}
+        do: {"签证担保", "border-indigo-400 text-indigo-700 bg-indigo-50"}
       ),
       if(job.job_type,
         do: {format_job_type(job.job_type), "border-gray-200 text-gray-500 bg-white"}
@@ -120,15 +120,15 @@ defmodule ScoutWeb.JobsLive do
     |> Enum.reject(&is_nil/1)
   end
 
-  defp format_job_type("full_time"), do: "FULL-TIME"
-  defp format_job_type("contract"), do: "CONTRACT"
-  defp format_job_type("internship"), do: "INTERNSHIP"
-  defp format_job_type(t), do: String.upcase(t)
+  defp format_job_type("full_time"), do: "全职"
+  defp format_job_type("contract"), do: "合同工"
+  defp format_job_type("internship"), do: "实习"
+  defp format_job_type(t), do: t
 
-  defp format_experience("entry"), do: "ENTRY LEVEL"
-  defp format_experience("mid"), do: "MID LEVEL"
-  defp format_experience("senior"), do: "SENIOR"
-  defp format_experience(e), do: String.upcase(e)
+  defp format_experience("entry"), do: "初级"
+  defp format_experience("mid"), do: "中级"
+  defp format_experience("senior"), do: "高级"
+  defp format_experience(e), do: e
 
   defp active_filter_count(filters) do
     Enum.count(filters, fn {_, v} -> v not in [nil, "", false] end)
@@ -153,7 +153,7 @@ defmodule ScoutWeb.JobsLive do
               )
             ]}
           >
-            <.icon name="hero-adjustments-horizontal" class="w-4 h-4" /> Filters
+            <.icon name="hero-adjustments-horizontal" class="w-4 h-4" /> 筛选
             <span
               :if={active_filter_count(@filters) > 0}
               class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-emerald-500 text-white text-[9px] font-bold"
@@ -162,12 +162,12 @@ defmodule ScoutWeb.JobsLive do
             </span>
           </button>
           <div class="flex items-center gap-1.5 text-sm font-bold text-emerald-600">
-            <span class="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" /> LIVE
+            <span class="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" /> 实时
           </div>
         </div>
         <div class="flex items-center gap-4 text-sm text-gray-500">
           <span>
-            Last scan: <span class="text-gray-700 font-medium">{time_ago(@last_scan_at)}</span>
+            上次扫描：<span class="text-gray-700 font-medium">{time_ago(@last_scan_at)}</span>
             <button
               phx-click="refresh"
               class="ml-1 text-gray-400 hover:text-gray-600 transition-colors align-middle"
@@ -178,7 +178,7 @@ defmodule ScoutWeb.JobsLive do
           </span>
           <span>
             <span class="font-bold text-gray-800">{@total_count}</span>
-            <span class="text-gray-400"> matches</span>
+            <span class="text-gray-400"> 个匹配</span>
           </span>
         </div>
       </div>
@@ -189,12 +189,12 @@ defmodule ScoutWeb.JobsLive do
           <%!-- Title search --%>
           <div class="flex flex-col gap-1 min-w-48">
             <label class="text-[10px] font-bold uppercase tracking-wider text-gray-400">
-              Search
+              搜索
             </label>
             <input
               name="search"
               type="text"
-              placeholder="Job title..."
+              placeholder="职位名称…"
               value={@filters[:title]}
               class="border border-gray-200 rounded px-3 py-1.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400"
             />
@@ -202,12 +202,12 @@ defmodule ScoutWeb.JobsLive do
           <%!-- Location --%>
           <div class="flex flex-col gap-1 min-w-40">
             <label class="text-[10px] font-bold uppercase tracking-wider text-gray-400">
-              Location
+              地点
             </label>
             <input
               name="location"
               type="text"
-              placeholder="City or country..."
+              placeholder="城市或国家…"
               value={@filters[:location]}
               class="border border-gray-200 rounded px-3 py-1.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400"
             />
@@ -215,10 +215,10 @@ defmodule ScoutWeb.JobsLive do
           <%!-- Job type --%>
           <div class="flex flex-col gap-1">
             <label class="text-[10px] font-bold uppercase tracking-wider text-gray-400">
-              Job Type
+              工作类型
             </label>
             <div class="flex gap-1">
-              <%= for {label, val} <- [{"All", ""}, {"Full-time", "full_time"}, {"Contract", "contract"}, {"Internship", "internship"}] do %>
+              <%= for {label, val} <- [{"全部", ""}, {"全职", "full_time"}, {"合同工", "contract"}, {"实习", "internship"}] do %>
                 <label class={[
                   "cursor-pointer text-xs font-medium px-2.5 py-1.5 rounded border transition-colors",
                   if(
@@ -246,10 +246,10 @@ defmodule ScoutWeb.JobsLive do
           <%!-- Experience --%>
           <div class="flex flex-col gap-1">
             <label class="text-[10px] font-bold uppercase tracking-wider text-gray-400">
-              Experience
+              经验
             </label>
             <div class="flex gap-1">
-              <%= for {label, val} <- [{"All", ""}, {"Entry", "entry"}, {"Mid", "mid"}, {"Senior", "senior"}] do %>
+              <%= for {label, val} <- [{"全部", ""}, {"初级", "entry"}, {"中级", "mid"}, {"高级", "senior"}] do %>
                 <label class={[
                   "cursor-pointer text-xs font-medium px-2.5 py-1.5 rounded border transition-colors",
                   if(
@@ -277,7 +277,7 @@ defmodule ScoutWeb.JobsLive do
           <%!-- Toggles --%>
           <div class="flex flex-col gap-1">
             <label class="text-[10px] font-bold uppercase tracking-wider text-gray-400">
-              Options
+              选项
             </label>
             <div class="flex gap-2">
               <label class={[
@@ -293,7 +293,7 @@ defmodule ScoutWeb.JobsLive do
                   value="true"
                   checked={@filters[:remote]}
                   class="sr-only"
-                /> Remote
+                /> 远程
               </label>
               <label class={[
                 "cursor-pointer flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded border transition-colors",
@@ -308,7 +308,7 @@ defmodule ScoutWeb.JobsLive do
                   value="true"
                   checked={@filters[:visa_sponsorship]}
                   class="sr-only"
-                /> Visa Sponsorship
+                /> 签证担保
               </label>
             </div>
           </div>
@@ -319,10 +319,10 @@ defmodule ScoutWeb.JobsLive do
       <div class="flex items-center justify-between border-b border-gray-200">
         <div class="flex">
           <button class="px-0 py-2.5 text-sm font-bold text-gray-900 border-b-2 border-emerald-500 mr-6">
-            JOBS
+            职位
           </button>
           <button class="px-0 py-2.5 text-sm font-medium text-gray-400 hover:text-gray-600 mr-6 transition-colors">
-            LEADERBOARD
+            排行榜
           </button>
         </div>
 
@@ -332,7 +332,7 @@ defmodule ScoutWeb.JobsLive do
           class="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-full px-3 py-1 mb-1 transition-colors"
         >
           <span class="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse" />
-          {@new_count} new {if @new_count == 1, do: "job", else: "jobs"} — click to refresh
+          {@new_count} 个新职位 — 点击刷新
         </button>
       </div>
 
@@ -383,7 +383,7 @@ defmodule ScoutWeb.JobsLive do
                     :if={job.visa_sponsorship}
                     class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded tracking-wide text-indigo-700 bg-indigo-50 border border-indigo-200"
                   >
-                    VISA
+                    签证
                   </span>
                 </div>
               </div>
@@ -393,7 +393,7 @@ defmodule ScoutWeb.JobsLive do
                 <div class="flex items-center gap-2">
                   <%!-- Share (decorative) --%>
                   <button class="flex items-center gap-1 text-xs text-gray-500 border border-gray-200 rounded px-2 py-1 hover:bg-gray-50 transition-colors">
-                    <.icon name="hero-share" class="w-3 h-3" /> Share
+                    <.icon name="hero-share" class="w-3 h-3" /> 分享
                   </button>
 
                   <%!-- Details toggle (pure client-side JS) --%>
@@ -407,10 +407,10 @@ defmodule ScoutWeb.JobsLive do
                     class="flex items-center gap-1 text-xs text-gray-500 border border-gray-200 rounded px-2 py-1 hover:bg-gray-50 transition-colors"
                   >
                     <span id={"details-show-#{job.id}"}>
-                      Details <.icon name="hero-chevron-down" class="w-3 h-3 inline" />
+                      详情 <.icon name="hero-chevron-down" class="w-3 h-3 inline" />
                     </span>
                     <span id={"details-less-#{job.id}"} class="hidden">
-                      Less <.icon name="hero-chevron-up" class="w-3 h-3 inline" />
+                      收起 <.icon name="hero-chevron-up" class="w-3 h-3 inline" />
                     </span>
                   </button>
 
@@ -428,7 +428,7 @@ defmodule ScoutWeb.JobsLive do
                   rel="noopener noreferrer"
                   class="flex items-center gap-1.5 text-xs font-bold text-gray-500 bg-gray-100 hover:bg-gray-200 border border-gray-200 rounded px-3 py-1.5 transition-colors tracking-wide"
                 >
-                  <.icon name="hero-arrow-top-right-on-square" class="w-3 h-3" /> APPLY
+                  <.icon name="hero-arrow-top-right-on-square" class="w-3 h-3" /> 申请
                 </a>
               </div>
             </div>
@@ -473,12 +473,12 @@ defmodule ScoutWeb.JobsLive do
                       data-more={"desc-more-#{job.id}"}
                       class="text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-full px-5 py-1.5 transition-colors"
                     >
-                      Read full description
+                      查看完整描述
                     </button>
                   </div>
                 </div>
               <% else %>
-                <p class="text-sm text-gray-400 italic">No description available.</p>
+                <p class="text-sm text-gray-400 italic">暂无职位描述。</p>
               <% end %>
 
               <%!-- View on company site --%>
@@ -489,7 +489,7 @@ defmodule ScoutWeb.JobsLive do
                   rel="noopener noreferrer"
                   class="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-400 hover:text-emerald-600 transition-colors"
                 >
-                  <.icon name="hero-arrow-top-right-on-square" class="w-4 h-4" /> VIEW ON COMPANY SITE
+                  <.icon name="hero-arrow-top-right-on-square" class="w-4 h-4" /> 在公司官网查看
                 </a>
               </div>
             </div>
@@ -503,13 +503,13 @@ defmodule ScoutWeb.JobsLive do
         class="flex flex-col items-center gap-3 py-20 text-gray-400"
       >
         <.icon name="hero-briefcase" class="w-10 h-10" />
-        <p class="text-sm">No jobs match your filters.</p>
+        <p class="text-sm">没有符合筛选条件的职位。</p>
         <button
           :if={active_filter_count(@filters) > 0}
           phx-click="filter"
           class="text-xs text-emerald-600 hover:underline"
         >
-          Clear filters
+          清除筛选
         </button>
       </div>
 

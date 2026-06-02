@@ -17,7 +17,7 @@ defmodule ScoutWeb.FilterLive do
   def handle_event("save", %{"filter" => params}, socket) do
     attrs = %{
       user_id: socket.assigns.user.id,
-      name: params["name"] || "My Filter",
+      name: params["name"] || "我的过滤器",
       roles: split_list(params["roles"]),
       locations: split_list(params["locations"]),
       job_types: Map.keys(params["job_types"] || %{}),
@@ -32,10 +32,10 @@ defmodule ScoutWeb.FilterLive do
 
         {:noreply,
          assign(socket, filters: filters, form: %{"name" => "", "roles" => "", "locations" => ""})
-         |> put_flash(:info, "Filter saved!")}
+         |> put_flash(:info, "过滤器已保存！")}
 
       {:error, _} ->
-        {:noreply, put_flash(socket, :error, "Could not save filter.")}
+        {:noreply, put_flash(socket, :error, "保存失败，请重试。")}
     end
   end
 
@@ -48,50 +48,50 @@ defmodule ScoutWeb.FilterLive do
     ~H"""
     <Layouts.app flash={@flash}>
       <div class="max-w-2xl mx-auto">
-        <h2 class="text-2xl font-bold mb-2">Set Up Job Alerts</h2>
+        <h2 class="text-2xl font-bold mb-2">设置职位提醒</h2>
         <p class="opacity-70 mb-8">
-          Configure your preferences once. Matching jobs come to you automatically.
+          一次配置，匹配的职位自动推送到你。
         </p>
 
         <form phx-submit="save" class="card bg-base-200">
           <div class="card-body space-y-4">
             <div class="form-control">
-              <label class="label"><span class="label-text">Filter Name</span></label>
+              <label class="label"><span class="label-text">过滤器名称</span></label>
               <input
                 name="filter[name]"
                 value={@form["name"]}
                 required
-                placeholder="e.g. My Tech Filter"
+                placeholder="例：我的技术岗过滤器"
                 class="input input-bordered"
               />
             </div>
             <div class="form-control">
-              <label class="label"><span class="label-text">Roles (comma-separated)</span></label>
+              <label class="label"><span class="label-text">职位关键词（逗号分隔）</span></label>
               <input
                 name="filter[roles]"
                 value={@form["roles"]}
-                placeholder="Software Engineer, ML Engineer..."
+                placeholder="软件工程师, 机器学习工程师..."
                 class="input input-bordered"
               />
             </div>
             <div class="form-control">
-              <label class="label"><span class="label-text">Locations (comma-separated)</span></label>
+              <label class="label"><span class="label-text">地点（逗号分隔）</span></label>
               <input
                 name="filter[locations]"
                 value={@form["locations"]}
-                placeholder="Remote, San Francisco..."
+                placeholder="远程, 北京, 上海..."
                 class="input input-bordered"
               />
             </div>
             <div class="form-control">
-              <label class="label"><span class="label-text">Job Types</span></label>
+              <label class="label"><span class="label-text">工作类型</span></label>
               <div class="flex flex-wrap gap-4">
                 <label
                   :for={
                     {val, label} <- [
-                      {"full_time", "Full Time"},
-                      {"contract", "Contract"},
-                      {"internship", "Internship"}
+                      {"full_time", "全职"},
+                      {"contract", "合同工"},
+                      {"internship", "实习"}
                     ]
                   }
                   class="label cursor-pointer gap-2"
@@ -107,10 +107,10 @@ defmodule ScoutWeb.FilterLive do
               </div>
             </div>
             <div class="form-control">
-              <label class="label"><span class="label-text">Experience Levels</span></label>
+              <label class="label"><span class="label-text">经验要求</span></label>
               <div class="flex flex-wrap gap-4">
                 <label
-                  :for={{val, label} <- [{"entry", "Entry"}, {"mid", "Mid"}, {"senior", "Senior"}]}
+                  :for={{val, label} <- [{"entry", "初级"}, {"mid", "中级"}, {"senior", "高级"}]}
                   class="label cursor-pointer gap-2"
                 >
                   <input
@@ -131,7 +131,7 @@ defmodule ScoutWeb.FilterLive do
                   value="true"
                   class="checkbox checkbox-sm checkbox-primary"
                 />
-                <span class="label-text">Remote only</span>
+                <span class="label-text">仅远程</span>
               </label>
               <label class="label cursor-pointer gap-2">
                 <input
@@ -140,30 +140,30 @@ defmodule ScoutWeb.FilterLive do
                   value="true"
                   class="checkbox checkbox-sm checkbox-primary"
                 />
-                <span class="label-text">Visa sponsorship</span>
+                <span class="label-text">签证担保</span>
               </label>
             </div>
-            <button type="submit" class="btn btn-primary w-full">Save Filter</button>
+            <button type="submit" class="btn btn-primary w-full">保存过滤器</button>
           </div>
         </form>
 
         <div :if={@filters != []} class="mt-10">
-          <h3 class="text-lg font-semibold mb-4">Your Saved Filters</h3>
+          <h3 class="text-lg font-semibold mb-4">已保存的过滤器</h3>
           <div class="space-y-3">
             <div :for={f <- @filters} class="card bg-base-200">
               <div class="card-body p-4 flex-row items-center justify-between">
                 <div>
                   <div class="font-medium">{f.name}</div>
                   <div class="text-sm opacity-60 mt-1">
-                    <span :if={f.roles != []}>Roles: {Enum.join(f.roles, ", ")}</span>
+                    <span :if={f.roles != []}>职位：{Enum.join(f.roles, "、")}</span>
                     <span :if={f.locations != []}>
-                       · Locations:   {Enum.join(f.locations, ", ")}
+                       · 地点：{Enum.join(f.locations, "、")}
                     </span>
-                    <span :if={f.remote_only}> · Remote</span>
-                    <span :if={f.visa_sponsorship}> · Visa</span>
+                    <span :if={f.remote_only}> · 远程</span>
+                    <span :if={f.visa_sponsorship}> · 签证</span>
                   </div>
                 </div>
-                <span class="badge badge-success badge-sm">Active</span>
+                <span class="badge badge-success badge-sm">已启用</span>
               </div>
             </div>
           </div>
